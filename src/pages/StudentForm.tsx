@@ -16,7 +16,6 @@ import type {
   CreateStudentInput,
   DuplicateWarning,
   Grade,
-  GroupDto,
   StudentInput,
   StudentRow,
 } from "../lib/types";
@@ -25,7 +24,6 @@ interface StudentFormProps {
   mode: "create" | "edit";
   initial?: StudentRow;
   settings: AppSettings;
-  groups: GroupDto[];
   language: Language;
   t: Translations;
   onCancel: () => void;
@@ -44,7 +42,6 @@ export function StudentForm({
   mode,
   initial,
   settings,
-  groups,
   language,
   t,
   onCancel,
@@ -55,9 +52,6 @@ export function StudentForm({
   const [firstName, setFirstName] = useState(initial?.first_name ?? "");
   const [lastName, setLastName] = useState(initial?.last_name ?? "");
   const [grade, setGrade] = useState<Grade>(initial?.grade ?? "1");
-  const [groupId, setGroupId] = useState<string>(
-    initial?.group_id ? String(initial.group_id) : ""
-  );
   const [studentPhone, setStudentPhone] = useState(
     initial?.student_phone ?? ""
   );
@@ -186,7 +180,6 @@ export function StudentForm({
       first_name: firstName.trim(),
       last_name: lastName.trim(),
       grade,
-      group_id: groupId ? Number(groupId) : null,
       student_phone: studentPhone.trim(),
       guardian_name: mode === "edit" ? (initial?.guardian_name ?? "") : "",
       guardian_phone: guardianPhone.trim(),
@@ -319,26 +312,6 @@ export function StudentForm({
                   </option>
                 ))}
               </optgroup>
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="st-group">
-              {t.form.group}{" "}
-              <span className="field-hint">({t.common.optional})</span>
-            </label>
-            <select
-              id="st-group"
-              className="select"
-              value={groupId}
-              onChange={(e) => setGroupId(e.target.value)}
-            >
-              <option value="">{t.common.none}</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
             </select>
           </div>
         </div>

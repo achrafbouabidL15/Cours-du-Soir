@@ -31,8 +31,8 @@ use crate::domain::pin::{
     disable_pin, enable_pin, is_pin_enabled, unlock_and_reset_pin_with_recovery, verify_pin,
 };
 use crate::domain::settings::{
-    archive_group, complete_onboarding, create_group, list_groups, load_settings, set_default_fees,
-    set_language, update_group, update_settings, AppSettings, GroupDto, UpdateSettingsInput,
+    complete_onboarding, load_settings, set_default_fees, set_language, update_settings,
+    AppSettings, UpdateSettingsInput,
 };
 use crate::domain::students::{
     create_student, find_duplicates, get_student_detail, list_students, update_student,
@@ -111,44 +111,6 @@ pub fn cmd_complete_onboarding(state: State<'_, AppState>) -> Result<AppSettings
     let conn = lock_db(&state)?;
     complete_onboarding(&conn).map_err(String::from)?;
     load_settings(&conn).map_err(Into::into)
-}
-
-#[tauri::command]
-pub fn cmd_list_groups(state: State<'_, AppState>) -> Result<Vec<GroupDto>, String> {
-    let conn = lock_db(&state)?;
-    list_groups(&conn).map_err(Into::into)
-}
-
-#[tauri::command]
-pub fn cmd_create_group(
-    state: State<'_, AppState>,
-    name: String,
-    days: String,
-    time: String,
-) -> Result<Vec<GroupDto>, String> {
-    let conn = lock_db(&state)?;
-    create_group(&conn, &name, &days, &time).map_err(String::from)?;
-    list_groups(&conn).map_err(Into::into)
-}
-
-#[tauri::command]
-pub fn cmd_update_group(
-    state: State<'_, AppState>,
-    id: i64,
-    name: String,
-    days: String,
-    time: String,
-) -> Result<Vec<GroupDto>, String> {
-    let conn = lock_db(&state)?;
-    update_group(&conn, id, &name, &days, &time).map_err(String::from)?;
-    list_groups(&conn).map_err(Into::into)
-}
-
-#[tauri::command]
-pub fn cmd_archive_group(state: State<'_, AppState>, id: i64) -> Result<Vec<GroupDto>, String> {
-    let conn = lock_db(&state)?;
-    archive_group(&conn, id).map_err(String::from)?;
-    list_groups(&conn).map_err(Into::into)
 }
 
 #[tauri::command]
@@ -386,13 +348,12 @@ pub fn cmd_holiday_resume(
 #[tauri::command]
 pub fn cmd_get_attendance_sheet(
     state: State<'_, AppState>,
-    group_id: Option<i64>,
     date: String,
 ) -> Result<Vec<AttendanceSheetRow>, String> {
     let today = today_local();
     let parsed_date = parse_iso(&date).map_err(String::from)?;
     let conn = lock_db(&state)?;
-    get_attendance_sheet(&conn, group_id, parsed_date, today).map_err(Into::into)
+    get_attendance_sheet(&conn, parsed_date, today).map_err(Into::into)
 }
 
 #[tauri::command]

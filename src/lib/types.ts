@@ -67,22 +67,12 @@ export interface UpdateSettingsInput {
   wa_receipt_fr: string;
 }
 
-export interface GroupDto {
-  id: number;
-  name: string;
-  days: string;
-  time: string;
-  is_active: boolean;
-}
-
 export interface StudentRow {
   id: number;
   first_name: string;
   last_name: string;
   cycle: Cycle;
   grade: Grade;
-  group_id: number | null;
-  group_name: string | null;
   student_phone: string;
   guardian_name: string;
   guardian_phone: string;
@@ -162,7 +152,6 @@ export interface StudentInput {
   first_name: string;
   last_name: string;
   grade: Grade;
-  group_id: number | null;
   student_phone: string;
   guardian_name: string;
   guardian_phone: string;
@@ -185,7 +174,6 @@ export interface StudentFilter {
   search?: string;
   cycle?: string;
   grade?: string;
-  group_id?: number | null;
   payment_status?: string;
   include_left?: boolean;
   only_left?: boolean;
@@ -223,7 +211,6 @@ export interface AbsenceAlert {
   student_id: number;
   full_name: string;
   grade: Grade;
-  group_name: string | null;
   absent_sessions: number;
   last_session_date: string;
 }

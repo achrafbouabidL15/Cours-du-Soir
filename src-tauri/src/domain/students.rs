@@ -18,8 +18,6 @@ pub struct StudentRow {
     pub last_name: String,
     pub cycle: String,
     pub grade: String,
-    pub group_id: Option<i64>,
-    pub group_name: Option<String>,
     pub student_phone: String,
     pub guardian_name: String,
     pub guardian_phone: String,
@@ -64,7 +62,6 @@ pub struct StudentInput {
     pub first_name: String,
     pub last_name: String,
     pub grade: String,
-    pub group_id: Option<i64>,
     pub student_phone: String,
     pub guardian_name: String,
     pub guardian_phone: String,
@@ -89,7 +86,6 @@ pub struct StudentFilter {
     pub search: Option<String>,
     pub cycle: Option<String>,
     pub grade: Option<String>,
-    pub group_id: Option<i64>,
     pub payment_status: Option<String>,
     pub include_left: Option<bool>,
     pub only_left: Option<bool>,
@@ -227,17 +223,16 @@ pub fn create_student(
     let tx = conn.transaction()?;
     tx.execute(
         "INSERT INTO students (
-            first_name, last_name, cycle, grade, group_id,
+            first_name, last_name, cycle, grade,
             student_phone, guardian_name, guardian_phone, whatsapp,
             monthly_fee_cents, is_exempt, joined_on, billing_anchor,
             status, notes
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'active', ?14)",
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'active', ?13)",
         params![
             data.first_name.trim(),
             data.last_name.trim(),
             cycle,
             data.grade,
-            data.group_id,
             data.student_phone.trim(),
             data.guardian_name.trim(),
             data.guardian_phone.trim(),
@@ -306,23 +301,21 @@ pub fn update_student(
             last_name = ?2,
             cycle = ?3,
             grade = ?4,
-            group_id = ?5,
-            student_phone = ?6,
-            guardian_name = ?7,
-            guardian_phone = ?8,
-            whatsapp = ?9,
-            monthly_fee_cents = ?10,
-            is_exempt = ?11,
-            joined_on = ?12,
-            billing_anchor = ?13,
-            notes = ?14
-         WHERE id = ?15",
+            student_phone = ?5,
+            guardian_name = ?6,
+            guardian_phone = ?7,
+            whatsapp = ?8,
+            monthly_fee_cents = ?9,
+            is_exempt = ?10,
+            joined_on = ?11,
+            billing_anchor = ?12,
+            notes = ?13
+         WHERE id = ?14",
         params![
             data.first_name.trim(),
             data.last_name.trim(),
             cycle,
             data.grade,
-            data.group_id,
             data.student_phone.trim(),
             data.guardian_name.trim(),
             data.guardian_phone.trim(),
@@ -348,37 +341,34 @@ pub fn update_student(
 
 pub fn load_all_student_rows(conn: &Connection) -> AppResult<Vec<StudentRow>> {
     let mut stmt = conn.prepare(
-        "SELECT s.id, s.first_name, s.last_name, s.cycle, s.grade, s.group_id, g.name,
+        "SELECT s.id, s.first_name, s.last_name, s.cycle, s.grade,
                 s.student_phone, s.guardian_name, s.guardian_phone, s.whatsapp,
                 s.monthly_fee_cents, s.is_exempt, s.joined_on, s.billing_anchor,
                 s.status, s.left_on, s.leave_reason, s.notes
          FROM students s
-         LEFT JOIN groups g ON g.id = s.group_id
          ORDER BY s.first_name ASC, s.last_name ASC, s.id ASC",
     )?;
 
     let rows = stmt.query_map([], |row| {
-        let status_str: String = row.get(15)?;
+        let status_str: String = row.get(13)?;
         Ok((
             row.get::<_, i64>(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, String>(2)?,
             row.get::<_, String>(3)?,
             row.get::<_, String>(4)?,
-            row.get::<_, Option<i64>>(5)?,
-            row.get::<_, Option<String>>(6)?,
+            row.get::<_, String>(5)?,
+            row.get::<_, String>(6)?,
             row.get::<_, String>(7)?,
             row.get::<_, String>(8)?,
-            row.get::<_, String>(9)?,
-            row.get::<_, String>(10)?,
-            row.get::<_, i64>(11)?,
-            row.get::<_, i64>(12)? != 0,
-            row.get::<_, String>(13)?,
-            row.get::<_, String>(14)?,
+            row.get::<_, i64>(9)?,
+            row.get::<_, i64>(10)? != 0,
+            row.get::<_, String>(11)?,
+            row.get::<_, String>(12)?,
             status_str,
-            row.get::<_, Option<String>>(16)?,
-            row.get::<_, Option<String>>(17)?,
-            row.get::<_, String>(18)?,
+            row.get::<_, Option<String>>(14)?,
+            row.get::<_, Option<String>>(15)?,
+            row.get::<_, String>(16)?,
         ))
     })?;
 
@@ -390,8 +380,6 @@ pub fn load_all_student_rows(conn: &Connection) -> AppResult<Vec<StudentRow>> {
             last_name,
             cycle,
             grade,
-            group_id,
-            group_name,
             student_phone,
             guardian_name,
             guardian_phone,
@@ -411,8 +399,6 @@ pub fn load_all_student_rows(conn: &Connection) -> AppResult<Vec<StudentRow>> {
             last_name,
             cycle,
             grade,
-            group_id,
-            group_name,
             student_phone,
             guardian_name,
             guardian_phone,
@@ -473,11 +459,6 @@ pub fn list_students(
         }
         if let Some(ref g) = filter.grade {
             if !g.is_empty() && student.grade != *g {
-                continue;
-            }
-        }
-        if let Some(gid) = filter.group_id {
-            if student.group_id != Some(gid) {
                 continue;
             }
         }

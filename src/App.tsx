@@ -15,7 +15,6 @@ import type {
   AppSettings,
   CreateStudentInput,
   DashboardData,
-  GroupDto,
   LeaveDebtChoice,
   PausePaidChoice,
   PauseUnpaidChoice,
@@ -82,7 +81,6 @@ export function App() {
     expiring_soon_list: [],
     absence_alerts: [],
   });
-  const [groups, setGroups] = useState<GroupDto[]>([]);
   const [students, setStudents] = useState<StudentListItem[]>([]);
   const [allActiveAndPaused, setAllActiveAndPaused] = useState<StudentListItem[]>([]);
   const [leftStudents, setLeftStudents] = useState<StudentListItem[]>([]);
@@ -115,19 +113,17 @@ export function App() {
   const refreshData = useCallback(
     async (activeFilter: StudentFilter) => {
       if (!inTauri) return;
-      const [dash, list, allUnfiltered, leftList, grps, st] = await Promise.all([
+      const [dash, list, allUnfiltered, leftList, st] = await Promise.all([
         api.getDashboard(),
         api.listStudents({ ...activeFilter, include_left: false }),
         api.listStudents({ include_left: false }),
         api.listStudents({ only_left: true }),
-        api.listGroups(),
         api.getSettings(),
       ]);
       setDashboard(dash);
       setStudents(list);
       setAllActiveAndPaused(allUnfiltered);
       setLeftStudents(leftList);
-      setGroups(grps);
       setSettings(st);
     },
     [inTauri]
@@ -223,7 +219,6 @@ export function App() {
         first_name: previous.first_name,
         last_name: previous.last_name,
         grade: previous.grade,
-        group_id: previous.group_id,
         student_phone: previous.student_phone,
         guardian_name: previous.guardian_name,
         guardian_phone: previous.guardian_phone,
@@ -450,7 +445,6 @@ export function App() {
       <StudentForm
         mode="create"
         settings={settings}
-        groups={groups}
         language={language}
         t={t}
         onCancel={() => setSubView({ kind: "none" })}
@@ -464,7 +458,6 @@ export function App() {
         mode="edit"
         initial={subView.detail.student}
         settings={settings}
-        groups={groups}
         language={language}
         t={t}
         onCancel={() =>
@@ -520,7 +513,6 @@ export function App() {
     content = (
       <Students
         items={students}
-        groups={groups}
         filter={filter}
         t={t}
         hasAnyStudents={allActiveAndPaused.length > 0}
@@ -533,7 +525,6 @@ export function App() {
   } else if (activePage === "attendance") {
     content = (
       <Attendance
-        groups={groups}
         language={language}
         t={t}
         onOpenStudent={handleOpenStudent}
@@ -563,13 +554,11 @@ export function App() {
     content = (
       <Settings
         settings={settings}
-        groups={groups}
         allStudents={allActiveAndPaused}
         language={language}
         t={t}
         onLanguageChange={handleLanguageChange}
         onSaveSettings={handleSaveSettings}
-        onGroupsChanged={setGroups}
         onBackupRestored={handleBackupRestored}
         onSettingsRefresh={async () => {
           if (inTauri) {

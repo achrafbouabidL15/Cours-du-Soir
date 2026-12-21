@@ -6,7 +6,6 @@ import type {
   CreateStudentInput,
   DashboardData,
   DuplicateWarning,
-  GroupDto,
   LeaveDebtChoice,
   MonthlyAccounting,
   PausePaidChoice,
@@ -55,13 +54,6 @@ export const api = {
   updateSettings: (input: UpdateSettingsInput) =>
     call<AppSettings>("cmd_update_settings", { input }),
   completeOnboarding: () => call<AppSettings>("cmd_complete_onboarding"),
-
-  listGroups: () => call<GroupDto[]>("cmd_list_groups"),
-  createGroup: (name: string, days: string, time: string) =>
-    call<GroupDto[]>("cmd_create_group", { name, days, time }),
-  updateGroup: (id: number, name: string, days: string, time: string) =>
-    call<GroupDto[]>("cmd_update_group", { id, name, days, time }),
-  archiveGroup: (id: number) => call<GroupDto[]>("cmd_archive_group", { id }),
 
   confirmClock: () => call<DashboardData>("cmd_confirm_clock"),
   getDashboard: () => call<DashboardData>("cmd_get_dashboard"),
@@ -120,8 +112,8 @@ export const api = {
   holidayResume: (resumeDate: string, studentIds: number[], note: string) =>
     call<number>("cmd_holiday_resume", { resumeDate, studentIds, note }),
 
-  getAttendanceSheet: (groupId: number | null, date: string) =>
-    call<AttendanceSheetRow[]>("cmd_get_attendance_sheet", { groupId, date }),
+  getAttendanceSheet: (date: string) =>
+    call<AttendanceSheetRow[]>("cmd_get_attendance_sheet", { date }),
   setAttendanceMark: (studentId: number, date: string, present: boolean) =>
     call<void>("cmd_set_attendance_mark", { studentId, date, present }),
   getAbsenceAlerts: () => call<AbsenceAlert[]>("cmd_get_absence_alerts"),

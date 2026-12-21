@@ -27,7 +27,6 @@ fn sample_student(joined: &str, fee_cents: i64) -> StudentInput {
         first_name: "أحمد".into(),
         last_name: "بنعلي".into(),
         grade: "m1".into(),
-        group_id: None,
         student_phone: "0612345678".into(),
         guardian_name: "حسن بنعلي".into(),
         guardian_phone: "".into(),

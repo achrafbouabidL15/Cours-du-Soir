@@ -25,16 +25,14 @@ pub struct AbsenceAlert {
     pub student_id: i64,
     pub full_name: String,
     pub grade: String,
-    pub group_name: Option<String>,
     pub absent_sessions: usize,
     pub last_session_date: String,
 }
 
-/// Returns active students matching `group_id` (`None` returns students with no group assigned)
-/// paired with their attendance mark for `date` and current payment status.
+/// Returns all active students paired with their attendance mark for `date`
+/// and their current payment status.
 pub fn get_attendance_sheet(
     conn: &Connection,
-    group_id: Option<i64>,
     date: NaiveDate,
     today: NaiveDate,
 ) -> AppResult<Vec<AttendanceSheetRow>> {
@@ -44,7 +42,7 @@ pub fn get_attendance_sheet(
 
     let mut rows = Vec::new();
     for st in all {
-        if st.status != StudentLifecycle::Active || st.group_id != group_id {
+        if st.status != StudentLifecycle::Active {
             continue;
         }
         let present: Option<bool> = {
@@ -139,7 +137,6 @@ pub fn find_14_day_absences(conn: &Connection, today: NaiveDate) -> AppResult<Ve
                 student_id: st.id,
                 full_name: format!("{} {}", st.first_name, st.last_name),
                 grade: st.grade,
-                group_name: st.group_name,
                 absent_sessions: records.len(),
                 last_session_date: records[0].0.clone(),
             });

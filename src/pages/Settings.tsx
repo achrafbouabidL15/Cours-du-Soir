@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 import {
-  Archive,
   Check,
   Download,
   KeyRound,
   Lock,
-  Plus,
   RotateCcw,
   Sun,
   Unlock,
@@ -24,7 +22,6 @@ import {
 } from "../lib/format";
 import type {
   AppSettings,
-  GroupDto,
   PausePaidChoice,
   PauseUnpaidChoice,
   StudentListItem,
@@ -33,13 +30,11 @@ import type {
 
 interface SettingsProps {
   settings: AppSettings;
-  groups: GroupDto[];
   allStudents: StudentListItem[];
   language: Language;
   t: Translations;
   onLanguageChange: (lang: Language) => Promise<void>;
   onSaveSettings: (input: UpdateSettingsInput) => Promise<void>;
-  onGroupsChanged: (groups: GroupDto[]) => void;
   onBackupRestored: () => Promise<void>;
   onSettingsRefresh: () => Promise<void>;
   onHolidayChanged: (message: string) => Promise<void>;
@@ -49,13 +44,11 @@ interface SettingsProps {
 
 export function Settings({
   settings,
-  groups,
   allStudents,
   language,
   t,
   onLanguageChange,
   onSaveSettings,
-  onGroupsChanged,
   onBackupRestored,
   onSettingsRefresh,
   onHolidayChanged,
@@ -89,11 +82,6 @@ export function Settings({
     setWaRecAr(settings.wa_receipt_ar);
     setWaRecFr(settings.wa_receipt_fr);
   }, [settings]);
-
-  // Groups
-  const [newGroupName, setNewGroupName] = useState("");
-  const [newGroupDays, setNewGroupDays] = useState("");
-  const [newGroupTime, setNewGroupTime] = useState("");
 
   // PIN
   const [pinInput, setPinInput] = useState("");
@@ -161,36 +149,6 @@ export function Settings({
       onError(err);
     } finally {
       setSavingMain(false);
-    }
-  }
-
-  async function handleAddGroup(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newGroupName.trim()) {
-      onToast(t.errors.group_name_required);
-      return;
-    }
-    try {
-      const updated = await api.createGroup(
-        newGroupName.trim(),
-        newGroupDays.trim(),
-        newGroupTime.trim()
-      );
-      onGroupsChanged(updated);
-      setNewGroupName("");
-      setNewGroupDays("");
-      setNewGroupTime("");
-    } catch (err) {
-      onError(err);
-    }
-  }
-
-  async function handleArchiveGroup(id: number) {
-    try {
-      const updated = await api.archiveGroup(id);
-      onGroupsChanged(updated);
-    } catch (err) {
-      onError(err);
     }
   }
 
@@ -460,76 +418,6 @@ export function Settings({
           </button>
         </div>
       </form>
-
-      {/* Groups */}
-      <section className="card stack-md">
-        <h2 className="section-title">{t.settings.groupsSection}</h2>
-        <form className="form-grid" onSubmit={handleAddGroup}>
-          <div className="field">
-            <label htmlFor="grp-name">{t.settings.groupName}</label>
-            <input
-              id="grp-name"
-              type="text"
-              className="input"
-              value={newGroupName}
-              onChange={(e) => setNewGroupName(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="grp-days">{t.settings.groupDays}</label>
-            <input
-              id="grp-days"
-              type="text"
-              className="input"
-              value={newGroupDays}
-              onChange={(e) => setNewGroupDays(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="grp-time">{t.settings.groupTime}</label>
-            <input
-              id="grp-time"
-              type="text"
-              className="input"
-              value={newGroupTime}
-              onChange={(e) => setNewGroupTime(e.target.value)}
-            />
-          </div>
-          <div className="field" style={{ justifyContent: "flex-end" }}>
-            <button type="submit" className="btn btn-primary">
-              <Plus size={18} aria-hidden="true" />
-              <span>{t.settings.addGroup}</span>
-            </button>
-          </div>
-        </form>
-
-        {groups.length === 0 ? (
-          <div className="muted">{t.settings.noGroups}</div>
-        ) : (
-          <div className="row-list">
-            {groups.map((g) => (
-              <div key={g.id} className="due-row">
-                <div className="due-row-main" style={{ cursor: "default" }}>
-                  <div className="due-name">{g.name}</div>
-                  <div className="due-meta">
-                    {g.days && <span>{g.days}</span>}
-                    {g.days && g.time && <span>•</span>}
-                    {g.time && <span>{g.time}</span>}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => handleArchiveGroup(g.id)}
-                >
-                  <Archive size={16} aria-hidden="true" />
-                  <span>{t.settings.archiveGroup}</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
 
       {/* Collective Holiday */}
       <section className="card stack-md">

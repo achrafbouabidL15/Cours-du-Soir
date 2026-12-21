@@ -6,16 +6,10 @@ import {
   formatMoney,
   GRADES_BY_CYCLE,
 } from "../lib/format";
-import type {
-  Cycle,
-  GroupDto,
-  StudentFilter,
-  StudentListItem,
-} from "../lib/types";
+import type { Cycle, StudentFilter, StudentListItem } from "../lib/types";
 
 interface StudentsProps {
   items: StudentListItem[];
-  groups: GroupDto[];
   filter: StudentFilter;
   t: Translations;
   hasAnyStudents: boolean;
@@ -27,7 +21,6 @@ interface StudentsProps {
 
 export function Students({
   items,
-  groups,
   filter,
   t,
   hasAnyStudents,
@@ -112,27 +105,6 @@ export function Students({
 
           <select
             className="select"
-            aria-label={t.students.filterGroup}
-            value={filter.group_id ?? ""}
-            onChange={(e) =>
-              onChangeFilter({
-                ...filter,
-                group_id: e.target.value ? Number(e.target.value) : null,
-              })
-            }
-          >
-            <option value="">
-              {t.students.filterGroup}: {t.common.all}
-            </option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="select"
             aria-label={t.students.filterStatus}
             value={filter.payment_status ?? ""}
             onChange={(e) =>
@@ -194,9 +166,6 @@ export function Students({
                       </td>
                       <td>
                         <div>{t.grades[s.grade]}</div>
-                        {s.group_name && (
-                          <div className="cell-sub">{s.group_name}</div>
-                        )}
                       </td>
                       <td>
                         <StatusBadge status={sum.payment_status} t={t} />

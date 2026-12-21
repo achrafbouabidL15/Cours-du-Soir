@@ -4,14 +4,9 @@ import { DatePicker } from "../components/DatePicker";
 import type { Language, Translations } from "../i18n";
 import { api, isTauriRuntime } from "../lib/api";
 import { formatMoney, todayIsoLocal } from "../lib/format";
-import type {
-  AbsenceAlert,
-  AttendanceSheetRow,
-  GroupDto,
-} from "../lib/types";
+import type { AbsenceAlert, AttendanceSheetRow } from "../lib/types";
 
 interface AttendanceProps {
-  groups: GroupDto[];
   language: Language;
   t: Translations;
   onOpenStudent: (id: number) => void;
@@ -19,16 +14,12 @@ interface AttendanceProps {
 }
 
 export function Attendance({
-  groups,
   language,
   t,
   onOpenStudent,
   onError,
 }: AttendanceProps) {
   const inTauri = isTauriRuntime();
-  const [selectedGroup, setSelectedGroup] = useState<string>(
-    groups.length > 0 ? String(groups[0].id) : "none"
-  );
   const [date, setDate] = useState(todayIsoLocal());
   const [rows, setRows] = useState<AttendanceSheetRow[]>([]);
   const [alerts, setAlerts] = useState<AbsenceAlert[]>([]);
@@ -38,9 +29,8 @@ export function Attendance({
     if (!inTauri) return;
     setLoading(true);
     try {
-      const groupId = selectedGroup === "none" ? null : Number(selectedGroup);
       const [sheet, absAlerts] = await Promise.all([
-        api.getAttendanceSheet(groupId, date),
+        api.getAttendanceSheet(date),
         api.getAbsenceAlerts(),
       ]);
       setRows(sheet);
@@ -50,17 +40,11 @@ export function Attendance({
     } finally {
       setLoading(false);
     }
-  }, [inTauri, selectedGroup, date, onError]);
+  }, [inTauri, date, onError]);
 
   useEffect(() => {
     loadSheet();
   }, [loadSheet]);
-
-  useEffect(() => {
-    if (selectedGroup !== "none" && !groups.some((g) => String(g.id) === selectedGroup)) {
-      setSelectedGroup(groups.length > 0 ? String(groups[0].id) : "none");
-    }
-  }, [groups, selectedGroup]);
 
   async function handleToggle(row: AttendanceSheetRow) {
     const nextPresent = row.present === true ? false : true;
@@ -103,35 +87,15 @@ export function Attendance({
       )}
 
       <section className="card stack-md">
-        <div className="form-grid">
-          <div className="field">
-            <label htmlFor="att-group">{t.attendance.groupLabel}</label>
-            <select
-              id="att-group"
-              className="select"
-              value={selectedGroup}
-              onChange={(e) => setSelectedGroup(e.target.value)}
-            >
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                  {g.days ? ` — ${g.days}` : ""}
-                </option>
-              ))}
-              <option value="none">{t.attendance.noGroup}</option>
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="att-date">{t.attendance.dateLabel}</label>
-            <DatePicker
-              id="att-date"
-              value={date}
-              onChange={setDate}
-              language={language}
-              todayLabel={t.common.today}
-            />
-          </div>
+        <div className="field" style={{ maxWidth: 320 }}>
+          <label htmlFor="att-date">{t.attendance.dateLabel}</label>
+          <DatePicker
+            id="att-date"
+            value={date}
+            onChange={setDate}
+            language={language}
+            todayLabel={t.common.today}
+          />
         </div>
 
         <p className="muted-paragraph">{t.attendance.hint}</p>

@@ -116,7 +116,6 @@ export function StudentDetail({
             <div className="header-badges">
               <StatusBadge status={summary.payment_status} t={t} />
               <span className="meta-chip">{t.grades[s.grade]}</span>
-              {s.group_name && <span className="meta-chip">{s.group_name}</span>}
             </div>
           </div>
         </div>
