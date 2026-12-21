@@ -417,8 +417,8 @@ pub fn load_all_student_rows(conn: &Connection) -> AppResult<Vec<StudentRow>> {
 }
 
 pub fn load_student_row(conn: &Connection, student_id: i64) -> AppResult<StudentRow> {
-    let mut all = load_all_student_rows(conn)?;
-    all.drain(..)
+    let all = load_all_student_rows(conn)?;
+    all.into_iter()
         .find(|s| s.id == student_id)
         .ok_or_else(|| AppError::NotFound("student_not_found".into()))
 }
