@@ -1,0 +1,26 @@
+{
+  "appName": "Cours du Soir",
+  "appSubtitle": "Gestion des cours à domicile",
+  "nav": {
+    "dashboard": "Accueil",
+    "students": "Élèves",
+    "attendance": "Présence",
+    "accounting": "Comptabilité",
+    "left": "Partis",
+    "settings": "Paramètres"
+  },
+  "phase1": {
+    "badge": "Étape 1 prête à tester",
+    "title": "Bienvenue dans Cours du Soir",
+    "description": "Ceci est la base vide pour vérifier le démarrage, la police Cairo, l'affichage et l'icône sur Windows et Ubuntu avant d'ajouter la base de données et les calculs.",
+    "offlineLabel": "Fonctionne 100% hors ligne",
+    "singleInstanceLabel": "Une seule fenêtre ouverte",
+    "rtlLabel": "Interface bilingue AR / FR",
+    "sectionPlaceholder": "Le contenu de cette page sera ajouté dans les prochaines étapes."
+  },
+  "meta": {
+    "version": "Version",
+    "platform": "Système",
+    "runtimeBrowser": "Aperçu navigateur"
+  }
+}

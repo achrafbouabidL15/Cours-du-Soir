@@ -1,0 +1,144 @@
+name: Build Desktop Apps
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Windows NSIS installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          # Empty token builds bundles only without creating a GitHub Release.
+          GITHUB_TOKEN: ""
+        with:
+          args: --bundles nsis
+
+      - name: Verify installer size (< 20 MB)
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe"
+          foreach ($f in $files) {
+            $mb = [math]::Round($f.Length / 1MB, 2)
+            Write-Host "$($f.Name): $mb MB"
+            if ($f.Length -ge 20MB) {
+              Write-Error "$($f.Name) exceeds 20 MB ($mb MB)"
+              exit 1
+            }
+          }
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dorous-layliya-windows-nsis
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  build-ubuntu:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install Ubuntu system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libssl-dev \
+            patchelf \
+            xdg-utils
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Ubuntu bundles (.deb and .AppImage)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          # Empty token builds bundles only without creating a GitHub Release.
+          GITHUB_TOKEN: ""
+        with:
+          args: --bundles deb,appimage
+
+      - name: Verify .deb size (< 20 MB)
+        run: |
+          for f in src-tauri/target/release/bundle/deb/*.deb; do
+            bytes=$(stat -c%s "$f")
+            mb=$(awk "BEGIN { printf \"%.2f\", $bytes / 1048576 }")
+            echo "$(basename "$f"): ${mb} MB"
+            if [ "$bytes" -ge 20971520 ]; then
+              echo "ERROR: $f exceeds 20 MB (${mb} MB)"
+              exit 1
+            fi
+          done
+          for f in src-tauri/target/release/bundle/appimage/*.AppImage; do
+            bytes=$(stat -c%s "$f")
+            mb=$(awk "BEGIN { printf \"%.2f\", $bytes / 1048576 }")
+            echo "$(basename "$f"): ${mb} MB"
+          done
+
+      - name: Stage Ubuntu USB folder
+        run: |
+          mkdir -p dist-ubuntu
+          cp src-tauri/target/release/bundle/deb/*.deb dist-ubuntu/
+          cp src-tauri/target/release/bundle/appimage/*.AppImage dist-ubuntu/
+          cp scripts/install.sh dist-ubuntu/
+          chmod +x dist-ubuntu/install.sh
+
+      - name: Upload Ubuntu artifacts (.deb, .AppImage, install.sh)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dorous-layliya-ubuntu-22.04
+          path: dist-ubuntu/
+          if-no-files-found: error
