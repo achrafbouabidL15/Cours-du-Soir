@@ -2,28 +2,36 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ClockGuardModal } from "./components/ClockGuardModal";
 import { Layout, type NavPage } from "./components/Layout";
 import { PaymentModal } from "./components/PaymentModal";
+import { PinLockScreen } from "./components/PinLockScreen";
 import { Toast, type ToastMessage } from "./components/Toast";
 import {
   applyDocumentDirection,
   dictionaries,
   type Language,
-  type Translations,
 } from "./i18n";
 import { api, isTauriRuntime } from "./lib/api";
-import { formatMoney, todayIsoLocal } from "./lib/format";
+import { formatMoney, mapErrorKey, todayIsoLocal } from "./lib/format";
 import type {
   AppSettings,
   CreateStudentInput,
   DashboardData,
   GroupDto,
+  LeaveDebtChoice,
+  PausePaidChoice,
+  PauseUnpaidChoice,
   RecordPaymentResult,
   StudentDetail as StudentDetailData,
   StudentFilter,
   StudentInput,
   StudentListItem,
+  UpdateSettingsInput,
 } from "./lib/types";
+import { Accounting } from "./pages/Accounting";
+import { Attendance } from "./pages/Attendance";
 import { Dashboard } from "./pages/Dashboard";
+import { LeftStudents } from "./pages/LeftStudents";
 import { Onboarding } from "./pages/Onboarding";
+import { Settings } from "./pages/Settings";
 import { StudentDetail } from "./pages/StudentDetail";
 import { StudentForm } from "./pages/StudentForm";
 import { Students } from "./pages/Students";
@@ -47,14 +55,11 @@ const FALLBACK_SETTINGS: AppSettings = {
   wa_receipt_fr: "",
   onboarding_completed: true,
   last_seen_date: null,
+  pin_enabled: false,
+  last_external_backup_on: null,
+  backup_reminder_days: null,
+  active_holiday_started_on: null,
 };
-
-function mapError(err: unknown, t: Translations): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  const key = raw.includes(":") ? raw.split(":").slice(1).join(":").trim() : raw;
-  const known = t.errors as Record<string, string>;
-  return known[key] ?? t.errors.generic;
-}
 
 export function App() {
   const inTauri = isTauriRuntime();
@@ -64,6 +69,7 @@ export function App() {
   const [activePage, setActivePage] = useState<NavPage>("dashboard");
   const [subView, setSubView] = useState<SubView>({ kind: "none" });
   const [loading, setLoading] = useState(true);
+  const [locked, setLocked] = useState(false);
 
   const [dashboard, setDashboard] = useState<DashboardData>({
     today: todayIsoLocal(),
@@ -74,10 +80,12 @@ export function App() {
     total_debt_cents: 0,
     overdue_list: [],
     expiring_soon_list: [],
+    absence_alerts: [],
   });
   const [groups, setGroups] = useState<GroupDto[]>([]);
   const [students, setStudents] = useState<StudentListItem[]>([]);
-  const [hasAnyStudents, setHasAnyStudents] = useState(false);
+  const [allActiveAndPaused, setAllActiveAndPaused] = useState<StudentListItem[]>([]);
+  const [leftStudents, setLeftStudents] = useState<StudentListItem[]>([]);
   const [filter, setFilter] = useState<StudentFilter>({ include_left: false });
 
   const [paymentTarget, setPaymentTarget] = useState<StudentListItem | null>(null);
@@ -89,26 +97,38 @@ export function App() {
 
   useEffect(() => {
     applyDocumentDirection(language);
-  }, [language]);
+    document.title = t.appName;
+  }, [language, t.appName]);
 
   const showToast = useCallback((text: string, onUndo?: () => void) => {
     toastSeq.current += 1;
     setToast({ id: toastSeq.current, text, onUndo });
   }, []);
 
+  const showError = useCallback(
+    (err: unknown) => {
+      showToast(mapErrorKey(err, dictionaries[language].errors));
+    },
+    [language, showToast]
+  );
+
   const refreshData = useCallback(
     async (activeFilter: StudentFilter) => {
       if (!inTauri) return;
-      const [dash, list, allUnfiltered, grps] = await Promise.all([
+      const [dash, list, allUnfiltered, leftList, grps, st] = await Promise.all([
         api.getDashboard(),
         api.listStudents({ ...activeFilter, include_left: false }),
         api.listStudents({ include_left: false }),
+        api.listStudents({ only_left: true }),
         api.listGroups(),
+        api.getSettings(),
       ]);
       setDashboard(dash);
       setStudents(list);
-      setHasAnyStudents(allUnfiltered.length > 0);
+      setAllActiveAndPaused(allUnfiltered);
+      setLeftStudents(leftList);
       setGroups(grps);
+      setSettings(st);
     },
     [inTauri]
   );
@@ -122,15 +142,19 @@ export function App() {
         return;
       }
       try {
-        const [info, st] = await Promise.all([
+        const [info, st, pinOn] = await Promise.all([
           api.getAppInfo(),
           api.getSettings(),
+          api.isPinEnabled(),
         ]);
         if (!alive) return;
         setVersion(info.version);
         setSettings(st);
         setLanguage(st.language);
-        await refreshData({ include_left: false });
+        setLocked(pinOn);
+        if (!pinOn) {
+          await refreshData({ include_left: false });
+        }
       } finally {
         if (alive) setLoading(false);
       }
@@ -143,7 +167,7 @@ export function App() {
 
   // Day-rollover check while app remains open
   useEffect(() => {
-    if (!inTauri) return;
+    if (!inTauri || locked) return;
     const timer = window.setInterval(() => {
       const current = todayIsoLocal();
       if (current !== lastDayRef.current) {
@@ -152,11 +176,11 @@ export function App() {
       }
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [inTauri, filter, refreshData]);
+  }, [inTauri, locked, filter, refreshData]);
 
   // Instant student search / filter
   useEffect(() => {
-    if (!inTauri || loading) return;
+    if (!inTauri || loading || locked) return;
     const timer = window.setTimeout(() => {
       api
         .listStudents({ ...filter, include_left: false })
@@ -164,14 +188,19 @@ export function App() {
         .catch(() => {});
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [filter, inTauri, loading]);
+  }, [filter, inTauri, loading, locked]);
+
+  async function handleUnlocked() {
+    setLocked(false);
+    await refreshData(filter);
+  }
 
   async function handleOpenStudent(studentId: number) {
     try {
       const detail = await api.getStudentDetail(studentId);
       setSubView({ kind: "student_detail", detail });
     } catch (err) {
-      showToast(mapError(err, t));
+      showError(err);
     }
   }
 
@@ -265,6 +294,73 @@ export function App() {
     });
   }
 
+  async function handlePauseStudent(
+    studentId: number,
+    payload: {
+      pauseDate: string;
+      unpaidChoice: PauseUnpaidChoice;
+      paidChoice: PausePaidChoice;
+      note: string;
+    }
+  ) {
+    try {
+      const detail = await api.pauseStudent({ studentId, ...payload });
+      await refreshData(filter);
+      setSubView({ kind: "student_detail", detail });
+      showToast(t.toasts.studentPaused);
+    } catch (err) {
+      showError(err);
+    }
+  }
+
+  async function handleResumeStudent(
+    studentId: number,
+    resumeDate: string,
+    note: string
+  ) {
+    try {
+      const detail = await api.resumeStudent(studentId, resumeDate, note);
+      await refreshData(filter);
+      setSubView({ kind: "student_detail", detail });
+      showToast(t.toasts.studentResumed);
+    } catch (err) {
+      showError(err);
+    }
+  }
+
+  async function handleLeaveStudent(
+    studentId: number,
+    payload: {
+      leftDate: string;
+      reason: string;
+      debtChoice: LeaveDebtChoice;
+    }
+  ) {
+    try {
+      const detail = await api.leaveStudent({ studentId, ...payload });
+      await refreshData(filter);
+      setSubView({ kind: "student_detail", detail });
+      showToast(t.toasts.studentLeft);
+    } catch (err) {
+      showError(err);
+    }
+  }
+
+  async function handleRestoreStudent(
+    studentId: number,
+    restoreDate: string,
+    note: string
+  ) {
+    try {
+      const detail = await api.restoreStudent(studentId, restoreDate, note);
+      await refreshData(filter);
+      setSubView({ kind: "student_detail", detail });
+      showToast(t.toasts.studentRestored);
+    } catch (err) {
+      showError(err);
+    }
+  }
+
   async function handleWhatsAppReminder(item: StudentListItem) {
     try {
       await api.openWhatsApp(
@@ -274,7 +370,7 @@ export function App() {
       );
       showToast(t.toasts.whatsappOpened);
     } catch (err) {
-      showToast(mapError(err, t));
+      showError(err);
     }
   }
 
@@ -284,12 +380,44 @@ export function App() {
       setDashboard(dash);
       await refreshData(filter);
     } catch (err) {
-      showToast(mapError(err, t));
+      showError(err);
     }
+  }
+
+  async function handleLanguageChange(nextLang: Language) {
+    setLanguage(nextLang);
+    if (inTauri) {
+      try {
+        const updated = await api.setLanguage(nextLang);
+        setSettings(updated);
+      } catch (err) {
+        showError(err);
+      }
+    }
+  }
+
+  async function handleSaveSettings(input: UpdateSettingsInput) {
+    const updated = await api.updateSettings(input);
+    setSettings(updated);
+    setLanguage(updated.language);
+    await refreshData(filter);
+  }
+
+  async function handleBackupRestored() {
+    const st = await api.getSettings();
+    setSettings(st);
+    setLanguage(st.language);
+    setSubView({ kind: "none" });
+    setActivePage("dashboard");
+    await refreshData({ include_left: false });
   }
 
   if (loading) {
     return <div className="loading-screen">{t.common.loading}</div>;
+  }
+
+  if (inTauri && locked) {
+    return <PinLockScreen t={t} onUnlocked={handleUnlocked} />;
   }
 
   if (inTauri && !settings.onboarding_completed) {
@@ -298,11 +426,7 @@ export function App() {
         settings={settings}
         language={language}
         t={t}
-        onSelectLanguage={async (lang) => {
-          setLanguage(lang);
-          const updated = await api.setLanguage(lang);
-          setSettings(updated);
-        }}
+        onSelectLanguage={handleLanguageChange}
         onSaveFees={async (primary, middle, high) => {
           const updated = await api.setDefaultFees(primary, middle, high);
           setSettings(updated);
@@ -351,6 +475,7 @@ export function App() {
       />
     );
   } else if (subView.kind === "student_detail") {
+    const sid = subView.detail.student.id;
     content = (
       <StudentDetail
         detail={subView.detail}
@@ -369,12 +494,17 @@ export function App() {
           })
         }
         onVoidPayment={handleVoidPayment}
+        onPause={(payload) => handlePauseStudent(sid, payload)}
+        onResume={(date, note) => handleResumeStudent(sid, date, note)}
+        onLeave={(payload) => handleLeaveStudent(sid, payload)}
+        onRestore={(date, note) => handleRestoreStudent(sid, date, note)}
       />
     );
   } else if (activePage === "dashboard") {
     content = (
       <Dashboard
         data={dashboard}
+        backupReminderDays={inTauri ? settings.backup_reminder_days : null}
         t={t}
         onNewStudent={() => {
           setActivePage("students");
@@ -383,6 +513,7 @@ export function App() {
         onOpenStudent={handleOpenStudent}
         onPayStudent={(item) => setPaymentTarget(item)}
         onWhatsAppReminder={handleWhatsAppReminder}
+        onOpenSettings={() => setActivePage("settings")}
       />
     );
   } else if (activePage === "students") {
@@ -392,25 +523,66 @@ export function App() {
         groups={groups}
         filter={filter}
         t={t}
-        hasAnyStudents={hasAnyStudents}
+        hasAnyStudents={allActiveAndPaused.length > 0}
         onChangeFilter={setFilter}
         onNewStudent={() => setSubView({ kind: "create_student" })}
         onOpenStudent={handleOpenStudent}
         onPayStudent={(item) => setPaymentTarget(item)}
       />
     );
+  } else if (activePage === "attendance") {
+    content = (
+      <Attendance
+        groups={groups}
+        language={language}
+        t={t}
+        onOpenStudent={handleOpenStudent}
+        onError={showError}
+      />
+    );
+  } else if (activePage === "accounting") {
+    content = (
+      <Accounting
+        language={language}
+        t={t}
+        onToast={(msg) => showToast(msg)}
+        onError={showError}
+      />
+    );
+  } else if (activePage === "left") {
+    content = (
+      <LeftStudents
+        items={leftStudents}
+        language={language}
+        t={t}
+        onOpenStudent={handleOpenStudent}
+        onRestore={handleRestoreStudent}
+      />
+    );
   } else {
     content = (
-      <div className="stack-lg">
-        <header className="page-header">
-          <h1 className="page-title">{t.nav[activePage]}</h1>
-        </header>
-        <section className="card">
-          <p className="muted-paragraph" style={{ margin: 0 }}>
-            {t.common.sectionComingSoon}
-          </p>
-        </section>
-      </div>
+      <Settings
+        settings={settings}
+        groups={groups}
+        allStudents={allActiveAndPaused}
+        language={language}
+        t={t}
+        onLanguageChange={handleLanguageChange}
+        onSaveSettings={handleSaveSettings}
+        onGroupsChanged={setGroups}
+        onBackupRestored={handleBackupRestored}
+        onSettingsRefresh={async () => {
+          if (inTauri) {
+            setSettings(await api.getSettings());
+          }
+        }}
+        onHolidayChanged={async (msg) => {
+          await refreshData(filter);
+          showToast(msg);
+        }}
+        onToast={(msg) => showToast(msg)}
+        onError={showError}
+      />
     );
   }
 
@@ -439,7 +611,7 @@ export function App() {
           t={t}
           onClose={() => setPaymentTarget(null)}
           onRecorded={handlePaymentRecorded}
-          onError={(err) => showToast(mapError(err, t))}
+          onError={showError}
           onWhatsAppOpened={() => showToast(t.toasts.whatsappOpened)}
         />
       )}

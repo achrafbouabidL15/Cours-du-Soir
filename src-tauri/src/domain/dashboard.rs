@@ -2,6 +2,7 @@ use chrono::{Datelike, NaiveDate};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
+use crate::domain::attendance::{find_14_day_absences, AbsenceAlert};
 use crate::domain::charges::generate_missing_charges_tx;
 use crate::domain::dates::{check_system_clock, format_iso, month_bounds, parse_iso, ClockCheck};
 use crate::domain::settings::{get_raw, set_raw};
@@ -19,6 +20,7 @@ pub struct DashboardData {
     pub total_debt_cents: i64,
     pub overdue_list: Vec<StudentListItem>,
     pub expiring_soon_list: Vec<StudentListItem>,
+    pub absence_alerts: Vec<AbsenceAlert>,
 }
 
 pub fn collected_in_month_cents(conn: &Connection, year: i32, month: u32) -> AppResult<i64> {
@@ -107,6 +109,7 @@ pub fn get_dashboard(
 
     let overdue_count = overdue_list.len();
     let collected_this_month_cents = collected_in_month_cents(conn, today.year(), today.month())?;
+    let absence_alerts = find_14_day_absences(conn, today)?;
 
     Ok(DashboardData {
         today: format_iso(today),
@@ -117,5 +120,6 @@ pub fn get_dashboard(
         total_debt_cents,
         overdue_list,
         expiring_soon_list,
+        absence_alerts,
     })
 }

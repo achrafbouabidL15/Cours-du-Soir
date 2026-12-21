@@ -5,13 +5,28 @@ import {
   Ban,
   Edit3,
   MessageCircle,
+  PauseCircle,
+  PlayCircle,
+  RotateCcw,
+  UserMinus,
   Wallet,
 } from "lucide-react";
+import {
+  LeaveModal,
+  PauseModal,
+  SimpleDateModal,
+} from "../components/LifecycleModals";
 import { Modal } from "../components/Modal";
 import { StatusBadge } from "../components/StatusBadge";
 import type { Language, Translations } from "../i18n";
-import { formatIsoToDmy, formatMoney } from "../lib/format";
-import type { StudentDetail, StudentListItem } from "../lib/types";
+import { formatIsoToDmy, formatMoney, mapErrorKey } from "../lib/format";
+import type {
+  LeaveDebtChoice,
+  PausePaidChoice,
+  PauseUnpaidChoice,
+  StudentDetail,
+  StudentListItem,
+} from "../lib/types";
 
 interface StudentDetailProps {
   detail: StudentDetail;
@@ -22,6 +37,19 @@ interface StudentDetailProps {
   onPay: (item: StudentListItem) => void;
   onWhatsApp: () => void;
   onVoidPayment: (paymentId: number, reason: string) => Promise<void>;
+  onPause: (payload: {
+    pauseDate: string;
+    unpaidChoice: PauseUnpaidChoice;
+    paidChoice: PausePaidChoice;
+    note: string;
+  }) => Promise<void>;
+  onResume: (resumeDate: string, note: string) => Promise<void>;
+  onLeave: (payload: {
+    leftDate: string;
+    reason: string;
+    debtChoice: LeaveDebtChoice;
+  }) => Promise<void>;
+  onRestore: (restoreDate: string, note: string) => Promise<void>;
 }
 
 export function StudentDetail({
@@ -33,12 +61,19 @@ export function StudentDetail({
   onPay,
   onWhatsApp,
   onVoidPayment,
+  onPause,
+  onResume,
+  onLeave,
+  onRestore,
 }: StudentDetailProps) {
   const { student: s, summary, charges, payments, status_events } = detail;
   const [voidTarget, setVoidTarget] = useState<number | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [voidError, setVoidError] = useState<string | null>(null);
   const [voidBusy, setVoidBusy] = useState(false);
+  const [lifecycleModal, setLifecycleModal] = useState<
+    "pause" | "resume" | "leave" | "restore" | null
+  >(null);
 
   const BackIcon = language === "ar" ? ArrowRight : ArrowLeft;
   const listItem: StudentListItem = {
@@ -60,7 +95,7 @@ export function StudentDetail({
       setVoidTarget(null);
       setVoidReason("");
     } catch (err) {
-      setVoidError(err instanceof Error ? err.message : String(err));
+      setVoidError(mapErrorKey(err, t.errors));
     } finally {
       setVoidBusy(false);
     }
@@ -184,6 +219,18 @@ export function StudentDetail({
             <span className="info-label">{t.form.whatsapp}</span>
             <strong dir="ltr">{s.whatsapp || "—"}</strong>
           </div>
+          {s.status === "left" && (
+            <>
+              <div>
+                <span className="info-label">{t.left.colLeftOn}</span>
+                <strong dir="ltr">{formatIsoToDmy(s.left_on)}</strong>
+              </div>
+              <div>
+                <span className="info-label">{t.left.colReason}</span>
+                <strong>{s.leave_reason || "—"}</strong>
+              </div>
+            </>
+          )}
           {s.notes && (
             <div className="info-wide">
               <span className="info-label">{t.form.notes}</span>
@@ -192,12 +239,56 @@ export function StudentDetail({
           )}
         </div>
         <div className="phase-note-actions">
-          <button type="button" className="btn btn-secondary" disabled>
-            {t.detail.pauseAction}
-          </button>
-          <button type="button" className="btn btn-secondary" disabled>
-            {t.detail.leaveAction}
-          </button>
+          {s.status === "active" && (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setLifecycleModal("pause")}
+              >
+                <PauseCircle size={18} aria-hidden="true" />
+                <span>{t.detail.pauseAction}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-outline"
+                onClick={() => setLifecycleModal("leave")}
+              >
+                <UserMinus size={18} aria-hidden="true" />
+                <span>{t.detail.leaveAction}</span>
+              </button>
+            </>
+          )}
+          {s.status === "paused" && (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setLifecycleModal("resume")}
+              >
+                <PlayCircle size={18} aria-hidden="true" />
+                <span>{t.detail.resumeAction}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-outline"
+                onClick={() => setLifecycleModal("leave")}
+              >
+                <UserMinus size={18} aria-hidden="true" />
+                <span>{t.detail.leaveAction}</span>
+              </button>
+            </>
+          )}
+          {s.status === "left" && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setLifecycleModal("restore")}
+            >
+              <RotateCcw size={18} aria-hidden="true" />
+              <span>{t.detail.restoreAction}</span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -377,6 +468,64 @@ export function StudentDetail({
             </div>
           </div>
         </Modal>
+      )}
+
+      {lifecycleModal === "pause" && (
+        <PauseModal
+          studentName={`${s.first_name} ${s.last_name}`}
+          language={language}
+          t={t}
+          onClose={() => setLifecycleModal(null)}
+          onConfirm={async (payload) => {
+            await onPause(payload);
+            setLifecycleModal(null);
+          }}
+        />
+      )}
+
+      {lifecycleModal === "resume" && (
+        <SimpleDateModal
+          title={`${t.lifecycle.resumeTitle} — ${s.first_name} ${s.last_name}`}
+          dateLabel={t.lifecycle.resumeDate}
+          hint={t.lifecycle.resumeHint}
+          language={language}
+          t={t}
+          onClose={() => setLifecycleModal(null)}
+          onConfirm={async (date, note) => {
+            await onResume(date, note);
+            setLifecycleModal(null);
+          }}
+        />
+      )}
+
+      {lifecycleModal === "leave" && (
+        <LeaveModal
+          studentName={`${s.first_name} ${s.last_name}`}
+          totalPaidCents={summary.total_paid_cents}
+          dueCents={summary.due_cents}
+          language={language}
+          t={t}
+          onClose={() => setLifecycleModal(null)}
+          onConfirm={async (payload) => {
+            await onLeave(payload);
+            setLifecycleModal(null);
+          }}
+        />
+      )}
+
+      {lifecycleModal === "restore" && (
+        <SimpleDateModal
+          title={`${t.lifecycle.restoreTitle} — ${s.first_name} ${s.last_name}`}
+          dateLabel={t.lifecycle.restoreDate}
+          hint={t.lifecycle.restoreHint}
+          language={language}
+          t={t}
+          onClose={() => setLifecycleModal(null)}
+          onConfirm={async (date, note) => {
+            await onRestore(date, note);
+            setLifecycleModal(null);
+          }}
+        />
       )}
     </div>
   );

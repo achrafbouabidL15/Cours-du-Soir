@@ -1,9 +1,13 @@
+pub mod accounting;
+pub mod attendance;
+pub mod backup;
 pub mod charges;
 pub mod dashboard;
 pub mod dates;
 pub mod lifecycle;
 pub mod money;
 pub mod payments;
+pub mod pin;
 pub mod search;
 pub mod settings;
 pub mod status;

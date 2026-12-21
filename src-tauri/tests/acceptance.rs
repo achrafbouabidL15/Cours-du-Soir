@@ -474,3 +474,202 @@ fn clock_guard_blocks_charge_generation_until_confirmed() {
         ClockCheck::Ok
     );
 }
+
+#[test]
+fn acceptance_10_backup_and_restore_preserves_exact_data() {
+    use dorous_layliya_lib::db::open_db;
+    use dorous_layliya_lib::domain::accounting::{add_expense, get_monthly_accounting};
+    use dorous_layliya_lib::domain::backup::{export_external_backup, restore_backup_owned};
+
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "dorous_layliya_test_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let backups_dir = tmp_dir.join("backups");
+    let live_path = tmp_dir.join("live.db");
+    let ext_path = tmp_dir.join("usb_backup.db");
+    std::fs::create_dir_all(&backups_dir).unwrap();
+
+    let mut conn = open_db(&live_path).unwrap();
+    let sid = create_student(
+        &mut conn,
+        &CreateStudentInput {
+            data: sample_student("2026-10-01", 20000),
+            initial_payment_amount_cents: None,
+            initial_payment_date: None,
+            initial_payment_note: None,
+        },
+        d(2026, 10, 5),
+    )
+    .unwrap();
+    record_payment(
+        &mut conn,
+        &RecordPaymentInput {
+            student_id: sid,
+            amount_cents: 20000,
+            paid_on: "2026-10-03".into(),
+            note: "oct".into(),
+        },
+        d(2026, 10, 5),
+    )
+    .unwrap();
+    add_expense(&conn, d(2026, 10, 4), 5000, "electricity").unwrap();
+
+    // Export external backup
+    export_external_backup(&conn, &ext_path, d(2026, 10, 5)).unwrap();
+
+    // Mutate live DB after backup
+    add_expense(&conn, d(2026, 10, 5), 9900, "extra").unwrap();
+    assert_eq!(
+        get_monthly_accounting(&conn, 2026, 10, d(2026, 10, 5))
+            .unwrap()
+            .expenses_cents,
+        14900
+    );
+
+    // Restore from backup -> exact original snapshot restored
+    let (restored_conn, safety_path) =
+        restore_backup_owned(conn, &live_path, &backups_dir, &ext_path).unwrap();
+    assert!(safety_path.exists());
+    let acc = get_monthly_accounting(&restored_conn, 2026, 10, d(2026, 10, 5)).unwrap();
+    assert_eq!(acc.collected_cents, 20000);
+    assert_eq!(acc.expenses_cents, 5000);
+    assert_eq!(acc.net_cents, 15000);
+
+    let detail = get_student_detail(&restored_conn, sid, d(2026, 10, 5)).unwrap();
+    assert_eq!(detail.summary.payment_status, PaymentStatus::Paid);
+    assert_eq!(detail.summary.total_paid_cents, 20000);
+
+    drop(restored_conn);
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn attendance_14_day_absence_alert_and_holiday_bulk() {
+    use dorous_layliya_lib::domain::attendance::{find_14_day_absences, set_attendance_mark};
+    use dorous_layliya_lib::domain::lifecycle::{holiday_pause_tx, holiday_resume_tx};
+
+    let mut conn = open_in_memory().unwrap();
+    let sid1 = create_student(
+        &mut conn,
+        &CreateStudentInput {
+            data: sample_student("2026-10-01", 20000),
+            initial_payment_amount_cents: None,
+            initial_payment_date: None,
+            initial_payment_note: None,
+        },
+        d(2026, 10, 15),
+    )
+    .unwrap();
+    let mut s2 = sample_student("2026-10-01", 20000);
+    s2.first_name = "سلمى".into();
+    s2.student_phone = "0711223344".into();
+    let sid2 = create_student(
+        &mut conn,
+        &CreateStudentInput {
+            data: s2,
+            initial_payment_amount_cents: None,
+            initial_payment_date: None,
+            initial_payment_note: None,
+        },
+        d(2026, 10, 15),
+    )
+    .unwrap();
+
+    // sid1 absent for all sessions in last 14 days, sid2 attended one
+    set_attendance_mark(&conn, sid1, d(2026, 10, 10), false).unwrap();
+    set_attendance_mark(&conn, sid1, d(2026, 10, 14), false).unwrap();
+    set_attendance_mark(&conn, sid2, d(2026, 10, 10), false).unwrap();
+    set_attendance_mark(&conn, sid2, d(2026, 10, 14), true).unwrap();
+
+    let alerts = find_14_day_absences(&conn, d(2026, 10, 15)).unwrap();
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].student_id, sid1);
+
+    // Holiday pauses both, resume only sid2
+    {
+        let tx = conn.transaction().unwrap();
+        let paused = holiday_pause_tx(
+            &tx,
+            d(2026, 10, 20),
+            PauseUnpaidChoice::KeepAsDebt,
+            PausePaidChoice::KeepCounted,
+            "spring",
+            None,
+        )
+        .unwrap();
+        assert_eq!(paused, 2);
+        tx.commit().unwrap();
+    }
+    {
+        let tx = conn.transaction().unwrap();
+        let resumed =
+            holiday_resume_tx(&tx, d(2026, 11, 1), d(2026, 11, 1), &[sid2], "back").unwrap();
+        assert_eq!(resumed, 1);
+        tx.commit().unwrap();
+    }
+    assert_eq!(
+        get_student_detail(&conn, sid1, d(2026, 11, 1))
+            .unwrap()
+            .summary
+            .payment_status,
+        PaymentStatus::Paused
+    );
+    assert_eq!(
+        get_student_detail(&conn, sid2, d(2026, 11, 1))
+            .unwrap()
+            .summary
+            .payment_status,
+        PaymentStatus::Overdue
+    );
+}
+
+#[test]
+fn accounting_csv_has_utf8_bom_and_monthly_math() {
+    use dorous_layliya_lib::domain::accounting::{
+        add_expense, build_month_csv, get_monthly_accounting,
+    };
+
+    let mut conn = open_in_memory().unwrap();
+    let sid = create_student(
+        &mut conn,
+        &CreateStudentInput {
+            data: sample_student("2026-10-01", 20000),
+            initial_payment_amount_cents: None,
+            initial_payment_date: None,
+            initial_payment_note: None,
+        },
+        d(2026, 11, 1),
+    )
+    .unwrap();
+    record_payment(
+        &mut conn,
+        &RecordPaymentInput {
+            student_id: sid,
+            amount_cents: 20000,
+            paid_on: "2026-10-05".into(),
+            note: "oct".into(),
+        },
+        d(2026, 11, 1),
+    )
+    .unwrap();
+    add_expense(&conn, d(2026, 10, 10), 4000, "طباعة").unwrap();
+
+    let report = get_monthly_accounting(&conn, 2026, 10, d(2026, 11, 1)).unwrap();
+    assert_eq!(report.due_cents, 20000);
+    assert_eq!(report.due_paid_cents, 20000);
+    assert_eq!(report.due_remaining_cents, 0);
+    assert_eq!(report.collected_cents, 20000);
+    assert_eq!(report.expenses_cents, 4000);
+    assert_eq!(report.net_cents, 16000);
+    assert_eq!(report.last_12_months.len(), 12);
+    assert_eq!(report.last_12_months[11].year, 2026);
+    assert_eq!(report.last_12_months[11].month, 10);
+
+    let csv = build_month_csv(&conn, 2026, 10, d(2026, 11, 1), "ar").unwrap();
+    assert!(csv.starts_with('\u{FEFF}'));
+    assert!(csv.contains("طباعة"));
+}

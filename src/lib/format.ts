@@ -57,3 +57,9 @@ export const GRADES_BY_CYCLE: Record<Cycle, readonly Grade[]> = {
   middle: ["m1", "m2", "m3"],
   high: ["tc", "1bac", "2bac"],
 };
+
+export function mapErrorKey(err: unknown, errorDict: Record<string, string>): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const key = raw.includes(":") ? raw.split(":").slice(1).join(":").trim() : raw.trim();
+  return errorDict[key] ?? errorDict.generic ?? raw;
+}

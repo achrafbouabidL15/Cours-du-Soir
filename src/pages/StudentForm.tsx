@@ -7,6 +7,7 @@ import {
   centsToInput,
   cycleFromGrade,
   GRADES_BY_CYCLE,
+  mapErrorKey,
   parseMadInputToCents,
   todayIsoLocal,
 } from "../lib/format";
@@ -211,7 +212,7 @@ export function StudentForm({
         await onUpdate(initial.id, payload);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(mapErrorKey(err, t.errors));
     } finally {
       setSaving(false);
     }

@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  AlertTriangle,
   Banknote,
   CheckCircle2,
   Clock,
@@ -14,20 +15,24 @@ import type { DashboardData, StudentListItem } from "../lib/types";
 
 interface DashboardProps {
   data: DashboardData;
+  backupReminderDays: number | null;
   t: Translations;
   onNewStudent: () => void;
   onOpenStudent: (id: number) => void;
   onPayStudent: (item: StudentListItem) => void;
   onWhatsAppReminder: (item: StudentListItem) => void;
+  onOpenSettings: () => void;
 }
 
 export function Dashboard({
   data,
+  backupReminderDays,
   t,
   onNewStudent,
   onOpenStudent,
   onPayStudent,
   onWhatsAppReminder,
+  onOpenSettings,
 }: DashboardProps) {
   return (
     <div className="stack-lg">
@@ -47,6 +52,48 @@ export function Dashboard({
           <span>{t.common.newStudent.replace(/^\+\s*/, "")}</span>
         </button>
       </header>
+
+      {backupReminderDays !== null && (
+        <div className="info-banner-soft" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+            <AlertTriangle size={20} aria-hidden="true" />
+            <span>
+              {t.dashboard.backupReminder.replace("{n}", String(backupReminderDays))}
+            </span>
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onOpenSettings}
+          >
+            {t.dashboard.backupNow}
+          </button>
+        </div>
+      )}
+
+      {data.absence_alerts.length > 0 && (
+        <section className="warning-box stack-sm" role="alert">
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <AlertTriangle size={20} aria-hidden="true" />
+            <strong>{t.dashboard.absenceAlertTitle}</strong>
+          </div>
+          <div className="alert-chips">
+            {data.absence_alerts.map((al) => (
+              <button
+                key={al.student_id}
+                type="button"
+                className="alert-chip-btn"
+                onClick={() => onOpenStudent(al.student_id)}
+              >
+                <span>{al.full_name}</span>
+                <span className="cell-sub">
+                  ({t.dashboard.absenceSessions.replace("{n}", String(al.absent_sessions))})
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="kpi-grid">
         <div className="kpi-card">

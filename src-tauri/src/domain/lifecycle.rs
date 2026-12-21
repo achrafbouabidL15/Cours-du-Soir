@@ -131,7 +131,6 @@ pub fn pause_student_tx(
     let anchor = parse_iso(&anchor_str)?;
     let alloc = allocate_fifo(&charges, &payments, anchor, fee_cents, false)?;
 
-    // Apply choice only to the charge covering `pause_date`.
     for ch in &alloc.charges {
         if ch.state != ChargeState::Open {
             continue;
@@ -139,22 +138,39 @@ pub fn pause_student_tx(
         let start = parse_iso(&ch.period_start)?;
         let end = parse_iso(&ch.period_end)?;
         if pause_date >= start && pause_date <= end {
-            let should_cancel = if ch.paid_cents == 0 {
-                unpaid_choice == PauseUnpaidChoice::Cancel
+            if ch.paid_cents == 0 {
+                if unpaid_choice == PauseUnpaidChoice::Cancel {
+                    tx.execute(
+                        "UPDATE charges
+                         SET state = 'cancelled', state_changed_on = ?1, cancelled_cents = 0, state_note = ?2
+                         WHERE id = ?3",
+                        params![pause_iso, note.trim(), ch.id],
+                    )?;
+                }
             } else if ch.remaining_cents == 0 {
-                paid_choice == PausePaidChoice::ConvertToCredit
-            } else {
-                // Partially paid period: cancel (releasing paid amount as credit) if either cancel/credit chosen.
-                unpaid_choice == PauseUnpaidChoice::Cancel
-                    || paid_choice == PausePaidChoice::ConvertToCredit
-            };
-
-            if should_cancel {
+                if paid_choice == PausePaidChoice::ConvertToCredit {
+                    tx.execute(
+                        "UPDATE charges
+                         SET state = 'cancelled', state_changed_on = ?1, cancelled_cents = 0, state_note = ?2
+                         WHERE id = ?3",
+                        params![pause_iso, note.trim(), ch.id],
+                    )?;
+                }
+            } else if paid_choice == PausePaidChoice::ConvertToCredit {
+                // Full cancel releases the already-paid portion as credit for return.
                 tx.execute(
                     "UPDATE charges
                      SET state = 'cancelled', state_changed_on = ?1, cancelled_cents = 0, state_note = ?2
                      WHERE id = ?3",
                     params![pause_iso, note.trim(), ch.id],
+                )?;
+            } else if unpaid_choice == PauseUnpaidChoice::Cancel {
+                // Keep paid portion counted, cancel only the remaining unpaid balance.
+                tx.execute(
+                    "UPDATE charges
+                     SET state = 'cancelled', state_changed_on = ?1, cancelled_cents = ?2, state_note = ?3
+                     WHERE id = ?4",
+                    params![pause_iso, ch.remaining_cents, note.trim(), ch.id],
                 )?;
             }
         }
@@ -246,7 +262,6 @@ pub fn leave_student_tx(
                     )?;
                 }
                 LeaveDebtChoice::Cancel => {
-                    // Keep any already-paid portion locked (cancelled_cents = remaining) so no fake credit appears.
                     let cancelled_part = if ch.paid_cents > 0 {
                         ch.remaining_cents
                     } else {
@@ -308,4 +323,72 @@ pub fn restore_student_tx(
 
     generate_missing_charges_for_student_tx(tx, student_id, today)?;
     Ok(())
+}
+
+/// Pauses selected (or all active) students for a holiday and records `active_holiday_started_on`.
+pub fn holiday_pause_tx(
+    tx: &Transaction<'_>,
+    pause_date: NaiveDate,
+    unpaid_choice: PauseUnpaidChoice,
+    paid_choice: PausePaidChoice,
+    note: &str,
+    student_ids: Option<&[i64]>,
+) -> AppResult<usize> {
+    let active_ids: Vec<i64> = {
+        let mut stmt = tx.prepare("SELECT id FROM students WHERE status = 'active'")?;
+        let rows = stmt.query_map([], |r| r.get::<_, i64>(0))?;
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+
+    let mut count = 0usize;
+    let label = if note.trim().is_empty() {
+        "holiday"
+    } else {
+        note.trim()
+    };
+    for sid in active_ids {
+        if let Some(selected) = student_ids {
+            if !selected.contains(&sid) {
+                continue;
+            }
+        }
+        pause_student_tx(tx, sid, pause_date, unpaid_choice, paid_choice, label)?;
+        count += 1;
+    }
+
+    if count > 0 {
+        tx.execute(
+            "INSERT INTO settings (key, value) VALUES ('active_holiday_started_on', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![format_iso(pause_date)],
+        )?;
+    }
+
+    Ok(count)
+}
+
+/// Resumes only the chosen students after a holiday and clears `active_holiday_started_on`.
+pub fn holiday_resume_tx(
+    tx: &Transaction<'_>,
+    resume_date: NaiveDate,
+    today: NaiveDate,
+    student_ids: &[i64],
+    note: &str,
+) -> AppResult<usize> {
+    let mut count = 0usize;
+    let label = if note.trim().is_empty() {
+        "holiday_end"
+    } else {
+        note.trim()
+    };
+    for &sid in student_ids {
+        resume_student_tx(tx, sid, resume_date, today, label)?;
+        count += 1;
+    }
+    tx.execute(
+        "INSERT INTO settings (key, value) VALUES ('active_holiday_started_on', '')
+         ON CONFLICT(key) DO UPDATE SET value = ''",
+        [],
+    )?;
+    Ok(count)
 }

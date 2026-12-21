@@ -26,6 +26,10 @@ export type PaymentStatus =
 
 export type ChargeState = "open" | "cancelled" | "written_off";
 
+export type PauseUnpaidChoice = "keep_as_debt" | "cancel";
+export type PausePaidChoice = "keep_counted" | "convert_to_credit";
+export type LeaveDebtChoice = "wait_for_it" | "write_off" | "cancel";
+
 export type ClockCheck =
   | { kind: "ok" }
   | { kind: "rollback"; last_seen: string; today: string }
@@ -44,6 +48,23 @@ export interface AppSettings {
   wa_receipt_fr: string;
   onboarding_completed: boolean;
   last_seen_date: string | null;
+  pin_enabled: boolean;
+  last_external_backup_on: string | null;
+  backup_reminder_days: number | null;
+  active_holiday_started_on: string | null;
+}
+
+export interface UpdateSettingsInput {
+  language: "ar" | "fr";
+  fee_primary_cents: number;
+  fee_middle_cents: number;
+  fee_high_cents: number;
+  grace_days: number;
+  warn_days: number;
+  wa_reminder_ar: string;
+  wa_reminder_fr: string;
+  wa_receipt_ar: string;
+  wa_receipt_fr: string;
 }
 
 export interface GroupDto {
@@ -167,6 +188,7 @@ export interface StudentFilter {
   group_id?: number | null;
   payment_status?: string;
   include_left?: boolean;
+  only_left?: boolean;
 }
 
 export interface DuplicateWarning {
@@ -188,6 +210,58 @@ export interface RecordPaymentResult {
   detail: StudentDetail;
 }
 
+export interface AttendanceSheetRow {
+  student_id: number;
+  full_name: string;
+  grade: Grade;
+  payment_status: PaymentStatus;
+  due_cents: number;
+  present: boolean | null;
+}
+
+export interface AbsenceAlert {
+  student_id: number;
+  full_name: string;
+  grade: Grade;
+  group_name: string | null;
+  absent_sessions: number;
+  last_session_date: string;
+}
+
+export interface ExpenseDto {
+  id: number;
+  date: string;
+  amount_cents: number;
+  label: string;
+}
+
+export interface MonthlyBarPoint {
+  year: number;
+  month: number;
+  collected_cents: number;
+  expenses_cents: number;
+  net_cents: number;
+}
+
+export interface MonthlyAccounting {
+  year: number;
+  month: number;
+  is_current_month: boolean;
+  due_cents: number;
+  due_paid_cents: number;
+  due_remaining_cents: number;
+  collected_cents: number;
+  losses_cents: number;
+  expenses_cents: number;
+  net_cents: number;
+  prev_collected_cents: number;
+  prev_net_cents: number;
+  collected_diff_cents: number;
+  net_diff_cents: number;
+  expenses: ExpenseDto[];
+  last_12_months: MonthlyBarPoint[];
+}
+
 export interface DashboardData {
   today: string;
   clock_check: ClockCheck;
@@ -197,4 +271,5 @@ export interface DashboardData {
   total_debt_cents: number;
   overdue_list: StudentListItem[];
   expiring_soon_list: StudentListItem[];
+  absence_alerts: AbsenceAlert[];
 }

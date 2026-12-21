@@ -113,6 +113,20 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
     ('wa_receipt_fr', 'Bonjour, nous avons bien reçu {المبلغ} DH pour {الاسم}. Merci.'),
     ('onboarding_completed', '0');
 "#,
+},
+Migration {
+    version: 2,
+    sql: r#"
+UPDATE settings
+SET value = 'Bonjour, rappel : la mensualité de {nom} pour la période du {du} au {au} est de {montant} DH. Merci.'
+WHERE key = 'wa_reminder_fr'
+  AND value = 'Bonjour, rappel : la mensualité de {الاسم} pour la période du {من} au {إلى} est de {المبلغ} DH. Merci.';
+
+UPDATE settings
+SET value = 'Bonjour, nous avons bien reçu {montant} DH pour {nom}. Merci.'
+WHERE key = 'wa_receipt_fr'
+  AND value = 'Bonjour, nous avons bien reçu {المبلغ} DH pour {الاسم}. Merci.';
+"#,
 }];
 
 pub fn run(conn: &mut Connection) -> AppResult<()> {

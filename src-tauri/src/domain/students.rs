@@ -92,6 +92,7 @@ pub struct StudentFilter {
     pub group_id: Option<i64>,
     pub payment_status: Option<String>,
     pub include_left: Option<bool>,
+    pub only_left: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -444,6 +445,7 @@ pub fn list_students(
     let settings = load_settings(conn)?;
     let rows = load_all_student_rows(conn)?;
     let include_left = filter.include_left.unwrap_or(false);
+    let only_left = filter.only_left.unwrap_or(false);
 
     let search_text = filter
         .search
@@ -458,7 +460,10 @@ pub fn list_students(
 
     let mut items = Vec::new();
     for student in rows {
-        if !include_left && student.status == StudentLifecycle::Left {
+        if only_left && student.status != StudentLifecycle::Left {
+            continue;
+        }
+        if !only_left && !include_left && student.status == StudentLifecycle::Left {
             continue;
         }
         if let Some(ref c) = filter.cycle {
