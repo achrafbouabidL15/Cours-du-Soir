@@ -137,7 +137,7 @@
     "guardianName": "Nom du parent",
     "guardianPhone": "Téléphone parent",
     "whatsapp": "WhatsApp",
-    "phoneHint": "Renseignez au moins un numéro de téléphone.",
+    "phoneHint": "Renseignez au moins un numéro (élève ou parent).",
     "monthlyFee": "Mensualité (DH)",
     "isExempt": "Élève exempté de paiement",
     "joinedOn": "Date d'entrée",

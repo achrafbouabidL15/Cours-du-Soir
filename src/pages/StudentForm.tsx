@@ -61,13 +61,9 @@ export function StudentForm({
   const [studentPhone, setStudentPhone] = useState(
     initial?.student_phone ?? ""
   );
-  const [guardianName, setGuardianName] = useState(
-    initial?.guardian_name ?? ""
-  );
   const [guardianPhone, setGuardianPhone] = useState(
     initial?.guardian_phone ?? ""
   );
-  const [whatsapp, setWhatsapp] = useState(initial?.whatsapp ?? "");
   const [isExempt, setIsExempt] = useState(initial?.is_exempt ?? false);
   const [feeTouched, setFeeTouched] = useState(mode === "edit");
   const [feeText, setFeeText] = useState(
@@ -115,11 +111,12 @@ export function StudentForm({
   // Debounced duplicate check via Rust normalizer
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    const legacyWhatsapp = initial?.whatsapp ?? "";
     const hasInput =
       (firstName.trim() && lastName.trim()) ||
       studentPhone.trim().length >= 8 ||
       guardianPhone.trim().length >= 8 ||
-      whatsapp.trim().length >= 8;
+      legacyWhatsapp.trim().length >= 8;
     if (!hasInput) {
       setDuplicates([]);
       return;
@@ -131,7 +128,7 @@ export function StudentForm({
           lastName,
           studentPhone,
           guardianPhone,
-          whatsapp,
+          whatsapp: legacyWhatsapp,
           excludeId: mode === "edit" && initial ? initial.id : null,
         })
         .then(setDuplicates)
@@ -143,7 +140,6 @@ export function StudentForm({
     lastName,
     studentPhone,
     guardianPhone,
-    whatsapp,
     mode,
     initial,
   ]);
@@ -158,7 +154,11 @@ export function StudentForm({
       setError(t.errors.last_name_required);
       return;
     }
-    if (!studentPhone.trim() && !guardianPhone.trim() && !whatsapp.trim()) {
+    if (
+      !studentPhone.trim() &&
+      !guardianPhone.trim() &&
+      !(mode === "edit" && initial?.whatsapp?.trim())
+    ) {
       setError(t.errors.phone_required);
       return;
     }
@@ -188,9 +188,9 @@ export function StudentForm({
       grade,
       group_id: groupId ? Number(groupId) : null,
       student_phone: studentPhone.trim(),
-      guardian_name: guardianName.trim(),
+      guardian_name: mode === "edit" ? (initial?.guardian_name ?? "") : "",
       guardian_phone: guardianPhone.trim(),
-      whatsapp: whatsapp.trim(),
+      whatsapp: mode === "edit" ? (initial?.whatsapp ?? "") : "",
       monthly_fee_cents: feeCents,
       is_exempt: isExempt,
       joined_on: joinedOn,
@@ -345,7 +345,7 @@ export function StudentForm({
 
         <div className="form-divider">{t.form.phoneHint}</div>
 
-        <div className="form-grid">
+        <div className="form-grid form-grid-2">
           <div className="field">
             <label htmlFor="st-phone">{t.form.studentPhone}</label>
             <input
@@ -369,33 +369,6 @@ export function StudentForm({
               placeholder="06..."
               value={guardianPhone}
               onChange={(e) => setGuardianPhone(e.target.value)}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="st-wa">{t.form.whatsapp}</label>
-            <input
-              id="st-wa"
-              type="tel"
-              dir="ltr"
-              className="input"
-              placeholder="06..."
-              value={whatsapp}
-              onChange={(e) => setWhatsapp(e.target.value)}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="st-gname">
-              {t.form.guardianName}{" "}
-              <span className="field-hint">({t.common.optional})</span>
-            </label>
-            <input
-              id="st-gname"
-              type="text"
-              className="input"
-              value={guardianName}
-              onChange={(e) => setGuardianName(e.target.value)}
             />
           </div>
         </div>

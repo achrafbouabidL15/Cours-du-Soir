@@ -208,17 +208,21 @@ export function StudentDetail({
             <strong dir="ltr">{s.student_phone || "—"}</strong>
           </div>
           <div>
-            <span className="info-label">{t.form.guardianName}</span>
-            <strong>{s.guardian_name || "—"}</strong>
-          </div>
-          <div>
             <span className="info-label">{t.form.guardianPhone}</span>
             <strong dir="ltr">{s.guardian_phone || "—"}</strong>
           </div>
-          <div>
-            <span className="info-label">{t.form.whatsapp}</span>
-            <strong dir="ltr">{s.whatsapp || "—"}</strong>
-          </div>
+          {s.guardian_name && (
+            <div>
+              <span className="info-label">{t.form.guardianName}</span>
+              <strong>{s.guardian_name}</strong>
+            </div>
+          )}
+          {s.whatsapp && (
+            <div>
+              <span className="info-label">{t.form.whatsapp}</span>
+              <strong dir="ltr">{s.whatsapp}</strong>
+            </div>
+          )}
           {s.status === "left" && (
             <>
               <div>

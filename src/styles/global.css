@@ -602,6 +602,10 @@ textarea {
   gap: 14px;
 }
 
+.form-grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
 .field {
   display: flex;
   flex-direction: column;
